@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Amino Acid Analyzer + NCBI Protein Lookup (with Entrez Search)</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+<style>
+  /* Background with subtle animated DNA strands */
+  body {
+    margin: 0;
+    font-family: 'Share Tech Mono', monospace;
+    background: #0a2239;
+    color: #e2e8f0;
+    overflow-x: hidden;
+    position: relative;
+    min-height: 100vh;
+  }
+  /* Animated protein background container */
+  .dna-background {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .strand {
+    position: absolute;
+    width: 4px;
+    height: 100vh;
+    background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 50%, #38bdf8 100%);
+    border-radius: 2px;
+    opacity: 0.15;
+    animation: wave 6s ease-in-out infinite;
+  }
+  .strand:nth-child(odd) {
+    animation-delay: 0s;
+  }
+  .strand:nth-child(even) {
+    animation-delay: 3s;
+  }
+  @keyframes wave {
+    0%, 100% { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0.15; }
+    50% { transform: translateY(30px) translateX(10px) rotate(10deg); opacity: 0.25; }
+  }
+
+  header {
+    position: relative;
+    background: #1e293bdd;
+    padding: 20px 0;
+    text-align: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+    z-index: 2;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 28px;
+    color: #38bdf8;
+    letter-spacing: 1px;
+  }
+  .container {
+    position: relative;
+    max-width: 900px;
+    margin: 40px auto 80px auto;
+    padding: 20px 30px;
+    background: rgba(65,79,100,0.85);
+    border-radius: 10px;
+    box-shadow: 0 0 20px rgba(0,255,255,0.12);
+    z-index: 2;
+  }
+  label {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 16px;
+    color: #f8fafc;
+  }
+  input[type="text"] {
+    width: 100%;
+    padding: 12px;
+    font-size: 16px;
+    border-radius: 6px;
+    border: none;
+    background: #49546c;
+    color: #a6abb1;
+    border: 1px solid #6e6e6c;
+  }
+  button {
+    margin-top: 20px;
+    padding: 12px 24px;
+    font-size: 16px;
+    background-color: #5e6669;
+    border: none;
+    color: #0f172a;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+  }
+  button:hover {
+    background-color: #415822;
+  }
+  table {
+    width: 100%;
+    margin-top: 30px;
+    border-collapse: collapse;
+    background: #0f172a;
+    box-shadow: 0 0 10px rgba(56,189,248,0.1);
+  }
+  th, td {
+    padding: 12px;
+    text-align: center;
+    border-bottom: 1px solid #334155;
+  }
+  th {
+    background-color: #0ea5e9;
+    color: #0f172a;
+    font-weight: bold;
+  }
+  tr:hover {
+    background-color: rgba(56,189,248, 0.1);
+  }
+  .error {
+    color: #f87171;
+    font-weight: bold;
+    text-align: center;
+  }
+  .summary {
+    margin-top: 25px;
+    padding: 10px;
+    background: #0ea5e9;
+    color: #4a70c8;
+    font-weight: bold;
+    text-align: center;
+    border-radius: 6px;
+  }
+  .protein-info {
+    margin-top: 25px;
+    background: #1e293b;
+    padding: 15px;
+    border-radius: 8px;
+    color: #a5f3fc;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  footer {
+    position: relative;
+    text-align: center;
+    margin-top: 50px;
+    padding-bottom: 30px;
+    color: #bfd978;
+    font-size: 14px;
+    z-index: 2;
+  }
+  /* Background Video */
+    #background-video {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      min-width: 100%;
+      min-height: 100%;
+      z-index: -4;
+      object-fit: cover;
+      filter: brightness(1);
+    }
+</style>
+</head>
+<body>
+
+ <!-- Background Video (Local File) -->
+  <video autoplay muted loop id="background-video">
+    <source src="amino acid -700_F_624570630_0Cips2DSoJxM0Q4oTrwZz7E34fHA7NrJ_ST.mp4" type="video/mp4">
+    Your browser does not support the video tag.
+  </video>
+
+<header>
+  <h1>🧬 Amino Acid composition Analyzer + NCBI Protein Lookup (with Entrez Search)</h1>
+</header>
+
+<div class="container">
+  <label for="sequenceInput">Enter Amino Acid Sequence (Single-letter code):</label>
+  <input type="text" id="sequenceInput" placeholder="Example: ARNDCEQGHILKMFPSTWYV" />
+  <button onclick="lookupAminoAcids()">Analyze Sequence</button>
+
+  <div id="result"></div>
+  <div id="summary" class="summary" style="display: none;"></div>
+
+  <hr style="margin: 40px 0; border: 1px dashed #94a3b8;" />
+
+  <label for="proteinInput">Enter Protein Name (e.g. insulin):</label>
+  <input type="text" id="proteinInput" placeholder="Example: insulin" />
+  <button onclick="analyzeProtein()">Get Composition & Info</button>
+
+  <div id="proteinResult"></div>
+</div>
+
+<footer>
+  © 2025 | Bioinformatics Toolkit | Made by (Mr.Manoj.S)
+</footer>
+
+<script>
+  const aminoAcidData = {
+    A: { name: 'Alanine', weight: 89.1 },
+    R: { name: 'Arginine', weight: 174.2 },
+    N: { name: 'Asparagine', weight: 132.1 },
+    D: { name: 'Aspartic Acid', weight: 133.1 },
+    C: { name: 'Cysteine', weight: 121.2 },
+    E: { name: 'Glutamic Acid', weight: 147.1 },
+    Q: { name: 'Glutamine', weight: 146.2 },
+    G: { name: 'Glycine', weight: 75.1 },
+    H: { name: 'Histidine', weight: 155.2 },
+    I: { name: 'Isoleucine', weight: 131.2 },
+    L: { name: 'Leucine', weight: 131.2 },
+    K: { name: 'Lysine', weight: 146.2 },
+    M: { name: 'Methionine', weight: 149.2 },
+    F: { name: 'Phenylalanine', weight: 165.2 },
+    P: { name: 'Proline', weight: 115.1 },
+    S: { name: 'Serine', weight: 105.1 },
+    T: { name: 'Threonine', weight: 119.1 },
+    W: { name: 'Tryptophan', weight: 204.2 },
+    Y: { name: 'Tyrosine', weight: 181.2 },
+    V: { name: 'Valine', weight: 117.1 }
+  };
+
+  // Added simple info for common proteins
+  const proteinInfoDatabase = {
+    insulin: {
+      foundIn: "Pancreas, human blood",
+      function: "Regulates blood sugar levels by facilitating glucose uptake.",
+      source: "NCBI Protein Database",
+      typicalAmount: "Normal blood insulin levels vary, but typically 0.5-2.0 µIU/mL fasting.",
+      commonSources: "Produced naturally in pancreas; synthetic insulin used as medication."
+    },
+    hemoglobin: {
+      foundIn: "Red blood cells",
+      function: "Transports oxygen from lungs to tissues and carries carbon dioxide back to lungs.",
+      source: "NCBI Protein Database",
+      typicalAmount: "About 12-16 g/dL in healthy adults.",
+      commonSources: "Produced in bone marrow; present in red blood cells."
+    },
+    collagen: {
+      foundIn: "Connective tissues such as skin, bones, tendons",
+      function: "Provides structural support and strength to tissues.",
+      source: "NCBI Protein Database",
+      typicalAmount: "About 25-35% of total body protein content.",
+      commonSources: "Produced by fibroblasts; also sourced from animal collagen supplements."
+    },
+    myosin: {
+      foundIn: "Muscle tissues",
+      function: "Responsible for muscle contraction and movement.",
+      source: "NCBI Protein Database",
+      typicalAmount: "Varies widely depending on muscle mass.",
+      commonSources: "Produced naturally in muscle cells."
+    },
+    albumin: {
+      foundIn: "Blood plasma",
+      function: "Maintains blood osmotic pressure and transports various substances.",
+      source: "NCBI Protein Database",
+      typicalAmount: "About 3.5-5.0 g/dL in blood plasma.",
+      commonSources: "Produced in liver; present in blood plasma."
+    }
+  };
+
+  function lookupAminoAcids() {
+    const input = document.getElementById("sequenceInput").value.toUpperCase().trim();
+    const resultDiv = document.getElementById("result");
+    const summaryDiv = document.getElementById("summary");
+    resultDiv.innerHTML = "";
+    summaryDiv.style.display = "none";
+
+    if (!input) {
+      resultDiv.innerHTML = '<p class="error">Please enter a sequence.</p>';
+      return;
+    }
+
+    let html = '<table><tr><th>Code</th><th>Name</th><th>Weight (Da)</th></tr>';
+    let totalWeight = 0;
+    let validCount = 0;
+
+    for (const code of input) {
+      if (aminoAcidData[code]) {
+        const aa = aminoAcidData[code];
+        html += `<tr><td>${code}</td><td>${aa.name}</td><td>${aa.weight.toFixed(1)}</td></tr>`;
+        totalWeight += aa.weight;
+        validCount++;
+      } else {
+        html += `<tr><td>${code}</td><td colspan="2" class="error">Invalid Code</td></tr>`;
+      }
+    }
+
+    html += "</table>";
+    resultDiv.innerHTML = html;
+
+    if (validCount > 0) {
+      summaryDiv.style.display = "block";
+      summaryDiv.innerText = `Total Valid Amino Acids: ${validCount} | Total Weight: ${totalWeight.toFixed(2)} Da`;
+    }
+  }
+
+  async function analyzeProtein() {
+    const proteinNameRaw = document.getElementById("proteinInput").value.trim();
+    const proteinName = proteinNameRaw.toLowerCase();
+    const resultDiv = document.getElementById("proteinResult");
+    resultDiv.innerHTML = "";
+
+    if (!proteinNameRaw) {
+      resultDiv.innerHTML = '<p class="error">Please enter a protein name.</p>';
+      return;
+    }
+
+    try {
+      // Step 1: Use NCBI ESearch to find protein IDs
+      const esearchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=protein&term=${encodeURIComponent(proteinNameRaw)}&retmode=json&retmax=1`;
+      const esearchResponse = await fetch(esearchUrl);
+      if (!esearchResponse.ok) throw new Error(`ESearch failed: ${esearchResponse.statusText}`);
+
+      const esearchData = await esearchResponse.json();
+      const idList = esearchData.esearchresult.idlist;
+      if (!idList || idList.length === 0) {
+        resultDiv.innerHTML = `<p class="error">No protein found for "${proteinNameRaw}".</p>`;
+        return;
+      }
+
+      const proteinId = idList[0];
+
+      // Step 2: Use EFetch to get FASTA sequence for proteinId
+      const efetchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=protein&id=${proteinId}&rettype=fasta&retmode=text`;
+      const efetchResponse = await fetch(efetchUrl);
+      if (!efetchResponse.ok) throw new Error(`EFetch failed: ${efetchResponse.statusText}`);
+
+      const fastaText = await efetchResponse.text();
+
+      // Parse FASTA to get sequence (skip first header line)
+      const lines = fastaText.trim().split("\n");
+      if (lines.length < 2) {
+        resultDiv.innerHTML = `<p class="error">No sequence data found for protein ID ${proteinId}.</p>`;
+        return;
+      }
+
+      const sequence = lines.slice(1).join("").toUpperCase();
+
+      if (!/^[ARNDCEQGHILKMFPSTWYV]+$/.test(sequence)) {
+        resultDiv.innerHTML = `<p class="error">Sequence contains invalid amino acid codes.</p>`;
+        return;
+      }
+
+      // Count amino acids
+      const counts = {};
+      for (const aa of sequence) {
+        counts[aa] = (counts[aa] || 0) + 1;
+      }
+
+      // Build HTML table for amino acid counts
+      let html = `<h3>Protein: ${proteinNameRaw} (NCBI Protein ID: ${proteinId})</h3>`;
+      html += `<p>Sequence length: ${sequence.length} amino acids</p>`;
+      html += `<table><tr><th>Code</th><th>Name</th><th>Count</th><th>Percentage</th></tr>`;
+
+      for (const code of Object.keys(counts).sort()) {
+        const count = counts[code];
+        const percent = ((count / sequence.length) * 100).toFixed(2);
+        html += `<tr>
+          <td>${code}</td>
+          <td>${aminoAcidData[code].name}</td>
+          <td>${count}</td>
+          <td>${percent}%</td>
+        </tr>`;
+      }
+      html += "</table>";
+
+      // Add simple protein info if available
+      const info = proteinInfoDatabase[proteinName];
+      if (info) {
+        html += `<div class="protein-info">
+          <h4>Additional Protein Information:</h4>
+          <p><strong>Where it is found:</strong> ${info.foundIn}</p>
+          <p><strong>Function:</strong> ${info.function}</p>
+          <p><strong>Source database:</strong> ${info.source}</p>
+          <p><strong>Typical amount useful:</strong> ${info.typicalAmount}</p>
+          <p><strong>Common sources:</strong> ${info.commonSources}</p>
+        </div>`;
+      } else {
+        html += `<div class="protein-info"><em>No additional information available for "${proteinNameRaw}".</em></div>`;
+      }
+
+      resultDiv.innerHTML = html;
+    } catch (error) {
+      resultDiv.innerHTML = `<p class="error">Error: ${error.message}</p>`;
+    }
+  }
+</script>
+
+</body>
+</html> 
